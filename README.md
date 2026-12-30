@@ -1,6 +1,6 @@
 # Multi-agent deep research
 
-**A framework for running a research programme with AI agents, from the first question to a decision paper that can withstand scrutiny.** Two coordinators from different model families divide the investigation, challenge each other’s conclusions and test proposals against the evidence. The project owner sets the mandate and decides when to draft.
+**A framework for running a research programme with AI agents, from the first question to a decision paper that can withstand scrutiny.** One coordinator directs parallel investigations, brings the findings together and asks fresh reviewers from another model family to challenge consequential claims. The project owner sets the mandate and decides when to draft.
 
 Use it when an investigation spans many documents and sessions, the sources disagree, or a recommendation depends on assumptions you need to test. The team can produce a short decision paper, a detailed analytical report and a reference annex. The team should be able to trace each conclusion back to the underlying evidence.
 
@@ -15,7 +15,7 @@ Imagine a transit authority asks **“Should we expand a pilot bus service to te
 | Frame the decision | Separate fixed constraints from hypotheses the owner wants tested. Agree on what would change the recommendation. | The authority wants to reach more people. Its working hypothesis is that the pilot attracted new riders. |
 | Trace the evidence | Follow reports back to original datasets, record the measurement and count each primary source once. | All three reports cite the same spreadsheet. There is one observation of growth. |
 | Test explanations | Compare definitions, time periods and populations. Send gaps back for targeted research. | The spreadsheet counts boardings. A new transfer requirement could raise boardings even if the same people travel. |
-| Challenge the conclusion | A second coordinator checks the exact source behind a consequential claim and specifies what would resolve the objection. | The reviewer asks for unique rider counts, the date of the transfer change and a comparison route. |
+| Challenge the conclusion | An independent reviewer checks the exact source behind a consequential claim and specifies what would resolve the objection. | The reviewer asks for unique rider counts, the date of the transfer change and a comparison route. |
 | Stress-test the options | Compare proposals with current practice, retain each version and test what would happen under competing explanations. | The team weighs immediate expansion against a smaller trial that measures unique riders before committing to all ten routes. |
 
 The most useful result of a research round may be **a better question**. Here, finding a fourth report about the same spreadsheet adds little. Finding a dataset that distinguishes transfers from new riders could change the decision.
@@ -27,7 +27,8 @@ The [research protocol](WORKFLOW_SPEC.md) keeps discovery open throughout the in
 | Who | Responsibility |
 | --- | --- |
 | Project owner | Sets the question, audience, constraints and budget. Resolves strategic choices and authorizes drafting. |
-| Two peer coordinators | Divide the search, synthesize findings across topics and review one another’s strongest claims. A challenge names the source, the specific problem and what would fix it. |
+| Research coordinator | Owns the research question across sessions, assigns batches, synthesizes findings and decides which gaps warrant another round. |
+| Independent reviewers | Start a fresh job for each review. Check claims against primary sources, propose rival explanations and specify what evidence would change the verdict. |
 | Temporary workers | Extract evidence, resolve gaps, compare sources and maintain the index. They write to assigned files and return short summaries. Workers cannot delegate further. |
 | Local Python tools | Archive sources, track assignments and check page references and quotations. Researchers judge whether the evidence actually supports the conclusion. |
 
@@ -38,21 +39,19 @@ The **shared Markdown wiki** gives the team continuity across sessions. A new re
 ```text
                        Project owner
                              |
-                 Mr. Mak Workspace (custom fork)
-                 /                            \
-       Coordinator A  <---- shared Board ---->  Coordinator B
-              |                                       |
-       Parallel workers                        Parallel workers
-              \                                       /
-               Shared project folder (this repository)
-                  raw/          kb/         deliverables/
-                 sources    analysis       approved drafts
-                                |
-                       Basic Memory search
+                    Research coordinator  <-->  Project Board
+                     /                \
+           Parallel researchers    On-demand reviewers
+                     \                /
+                      Shared checkout
+                 raw/       kb/       deliverables/
+               sources    analysis    authorized drafts
+                             |
+                     Basic Memory search
 ```
 
 - **Orchestration.** The full workflow was developed in a customized fork of [Mr. Mak Workspace](https://github.com/witnesstodark/mr-mak-workspace). The fork manages CLI sessions, worker visibility, Board identities and automatic wakeups. You bring your own signed-in agent tools, such as Codex and Antigravity.
-- **Coordination.** The coordinators exchange assignments and challenges through [Hugging Face’s msgboard](https://github.com/huggingface/msgboard). The included [Board helper](tools/board_delta.py) calls the custom gateway’s `/v1/mrmak` endpoint. A standalone msgboard server needs an adapter for this helper.
+- **Coordination.** The coordinator tracks assignments, review outcomes and decisions through [Hugging Face’s msgboard](https://github.com/huggingface/msgboard). The included [Board helper](tools/board_delta.py) calls the custom gateway’s `/v1/mrmak` endpoint. A standalone msgboard server needs an adapter for this helper.
 - **Research and retrieval.** This repository supplies the protocol, agent instructions, note formats and Python tools. [Basic Memory](https://github.com/basicmachines-co/basic-memory) by Basic Machines indexes the Markdown files for local search. You can use the archive, batch ledger, citation checks and notes independently of Workspace and Basic Memory.
 
 Installing the repository starts no agents. The workflow rules out paid external API calls. Agent work still consumes CLI subscription quota.
@@ -65,7 +64,7 @@ Installing the repository starts no agents. The workflow rules out paid external
 
 | Published approach | How this project applies a similar idea |
 | --- | --- |
-| [Anthropic — multi-agent research](https://www.anthropic.com/engineering/multi-agent-research-system) | Distribute independent searches across workers. Return short findings and file paths so the coordinators can spend their context on synthesis. |
+| [Anthropic — multi-agent research](https://www.anthropic.com/engineering/multi-agent-research-system) | Distribute independent searches across workers. Return short findings and file paths so the coordinator can focus on synthesis. |
 | [OpenAI — Deep Research](https://openai.com/index/introducing-deep-research/) | Make the research behind a conclusion inspectable. Here readers can check an archived page, rerun a quote check and examine the reviewer’s objection. |
 | [Google DeepMind — Co-Scientist](https://deepmind.google/blog/co-scientist-a-multi-agent-ai-partner-to-accelerate-research/) | Generate, critique and revise hypotheses. This workflow extends that pattern to strategic proposals, with competing versions and explicit reasons to revise or abandon them. |
 
@@ -175,20 +174,22 @@ Confirm that the project points to this copy’s `kb/` folder. The initializer l
 
 ## Run a research team
 
-Start with one small batch so both coordinators can agree on the evidence standard before sending workers in parallel.
+The default setup uses **one persistent Antigravity Chief Coordinator running Gemini Neon** (Option 1). The coordinator delegates parallel evidence and visual PDF work to managed **Gemini Neon** workers (maximizing the 5-hour rolling window), overflows quantitative/institutional tasks to **Codex Luna & Sol** workhorses, and brings in fresh, stateless **Codex Astra** reviewers for high-stakes adversarial checks (`W6` Core Spine audits, `W9` proposal stress-tests, and Phase-2 Dream blind anti-anchoring counter-takes). Each worker gets one assignment and returns its result directly so the coordinator can continue continuously across `Wake → Dream → Tournament` cycles.
 
-1. **Connect the coordinators.** Open both in the same Mr. Mak Board group with the same project checkout. Follow the [Board guide](.agents/skills/msgboard/SKILL.md) to check the mode and exact handles. The initializer does not provision a Board or issue credentials.
-2. **Assign a bounded first batch.** Coordinators manage the ledger and Board. Give workers separate files, a clear question and a stopping point. Workers write to disk and return paths and findings to the coordinator. Keep one writer per topic page and one Organizer at a time.
-3. **Review before expanding.** Run the verifier, check units and populations, and trace repeated figures to their primary source. Record unresolved disagreements in [kb/escalations.md](kb/escalations.md). Keep competing explanations visible.
-4. **Ask the owner before drafting.** Research can continue across many batches. Once approved, draft against the read-only evidence base. Keep page references in the text, rerun the citation verifier and have the other coordinator check that the cited passages support the argument.
+1. **Connect the coordinator.** In Mr. Mak Workspace, open an Antigravity chat in the project group with this checkout as its working folder. Follow the [Board guide](.agents/skills/msgboard/SKILL.md) to check the mode and handle.
+2. **Start small.** The coordinator claims a batch in the ledger, screens newly archived sources (`Triage-Before-Extract`), and assigns separate files to managed Gemini Neon (or Codex Luna/Sol) workers. Keep one writer per topic page and one Organizer at a time. Workers return paths and findings without delegating further.
+3. **Challenge the result.** Give a fresh stateless Codex Astra reviewer the evidence and a question. For an independent Phase-2 Dream interpretation, seal both takes via SHA-256 pointers before cross-reading. Compare the accounts, check units and populations, adjudicate [kb/hypotheses.md](kb/hypotheses.md), refresh [notes/CURRENT_SYNTHESIS.md](notes/CURRENT_SYNTHESIS.md), and record unresolved disagreements in [kb/escalations.md](kb/escalations.md).
+4. **Ask the owner before drafting.** Once approved, draft against the read-only evidence base. Keep page references, rerun the citation verifier and request a fresh stateless review of the claims that drive the recommendation.
 
-Give the first coordinator a bounded assignment.
+On an enabled Board, managed workers can post under temporary identities when instructed (`#ops-reviews`, `#synthesis`). The coordinator owns the activity cursor and collects job results directly. A worker’s Board access expires when its job ends.
 
-> Review the first claimed batch against our research question. Extract observations with page references, identify any shared primary sources and flag incompatible metrics. Return the note paths, the strongest supported finding and one unresolved question. Stop before drafting.
+**Example research brief for a Neon worker**
 
-Give the second coordinator a question that could overturn the first finding.
+> Review the assigned sources on Route A. Extract the before and after counts with page references. Identify any shared primary sources and flag incompatible metrics. Return the note paths and one unresolved question.
 
-> Trace the strongest finding to the original page. Check whether the source measures what the claim says it measures. Identify the most plausible competing explanation and the smallest additional piece of evidence that would distinguish the two.
+**Example independent review brief for a stateless Astra reviewer**
+
+> Read the original Route A data blind to our draft synthesis. What can we infer about the number of people using the service? Identify two explanations compatible with the figures and the smallest additional piece of evidence that would distinguish them.
 
 ## Where to look
 

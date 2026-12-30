@@ -17,6 +17,10 @@ BATCH_LOCK = LOCAL_DIR / "batches.lock"
 ORGANIZER_LOCK = LOCAL_DIR / "organizer.lock"
 DEFAULT_LEASE_MINUTES = 45
 DEFAULT_MAX_BYTES = 120 * 1024
+BACKSTOP_MAX_UNPROCESSED = 40
+BACKSTOP_MAX_MECHANISMS = 60
+BACKSTOP_MAX_OPEN_QUESTIONS = 35
+TERMINAL_STATUSES = ("extracted", "analyzed", "triaged_skip")
 
 
 def utc_now() -> datetime:
@@ -43,6 +47,29 @@ def save_ledger(ledger: dict) -> None:
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, LEDGER_PATH)
+
+
+def _restore_dispatch(entry: dict, now: datetime, lease_minutes: int) -> None:
+    """Keep nonstandard reservation records visible to status and expiry checks.
+
+    An assignment is never evidence that a note or an analysis was verified.
+    Preserve the original owner, start, valid deadline and any worker metadata.
+    """
+    status = entry.get("status")
+    if status in TERMINAL_STATUSES:
+        return
+    if status not in (None, "pending", "claimed", "leased", "in_progress"):
+        raise ValueError(f"Unknown dispatch status for {entry.get('id')}: {status!r}")
+    if not entry.get("owner"):
+        entry.update(status="pending", owner=None, claimed_at=None, lease_expires_at=None)
+        return
+    entry["status"] = "in_progress"
+    entry["claimed_at"] = entry.get("claimed_at") or entry.get("updated_at") or iso(now)
+    if not entry.get("lease_expires_at"):
+        start = datetime.fromisoformat(entry["claimed_at"])
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        entry["lease_expires_at"] = iso(start + timedelta(minutes=lease_minutes))
 
 
 def sync_internal(ledger: dict, lease_minutes: int = DEFAULT_LEASE_MINUTES) -> dict:
@@ -77,7 +104,15 @@ def sync_internal(ledger: dict, lease_minutes: int = DEFAULT_LEASE_MINUTES) -> d
                     }
                     added += 1
                 else:
-                    sources[sid]["md_bytes"] = md_bytes
+                    entry = sources[sid]
+                    _restore_dispatch(entry, now, lease_minutes)
+                    entry["md_bytes"] = md_bytes
+                    entry.setdefault("id", sid)
+                    entry.setdefault("kind", row.get("kind", "unknown"))
+                    entry.setdefault("title", row.get("title", ""))
+                    entry.setdefault("md_path", md_rel)
+                    entry.setdefault("pages", row.get("pages", 1))
+                    entry.setdefault("updated_at", iso(now))
 
     for sid, entry in sources.items():
         if entry.get("status") == "in_progress" and entry.get("lease_expires_at"):
@@ -184,11 +219,21 @@ def cmd_complete(args):
             if sid not in ledger["sources"]:
                 missing.append(f"{sid} (not in raw/sources.jsonl)")
                 continue
+            entry = ledger["sources"][sid]
+            if args.stage == "triaged_skip":
+                entry["status"] = "triaged_skip"
+                entry["lease_expires_at"] = None
+                entry["updated_at"] = iso(now)
+                if args.reason:
+                    entry["triage_reason"] = args.reason.strip()
+                if args.owner:
+                    entry["owner"] = args.owner
+                updated.append(sid)
+                continue
             notes = find_source_notes(sid)
             if not notes:
                 missing.append(f"{sid} (read-back failed: no note citing {sid} found in kb/sources/)")
                 continue
-            entry = ledger["sources"][sid]
             entry["status"] = args.stage
             entry["lease_expires_at"] = None
             entry["notes"] = notes
@@ -211,7 +256,7 @@ def cmd_status(args):
         sync_internal(ledger)
         save_ledger(ledger)
 
-    counts = {"pending": 0, "in_progress": 0, "extracted": 0, "analyzed": 0}
+    counts = {"pending": 0, "in_progress": 0, "extracted": 0, "analyzed": 0, "triaged_skip": 0}
     active = []
     for s in ledger["sources"].values():
         st = s.get("status", "pending")
@@ -220,10 +265,38 @@ def cmd_status(args):
             active.append(
                 {"id": s["id"], "owner": s.get("owner"), "lease_expires_at": s.get("lease_expires_at")}
             )
+
+    mech_dir = ROOT / "kb/mechanisms"
+    oq_dir = ROOT / "kb/open_questions"
+    active_mechanisms = len(list(mech_dir.glob("*.md"))) if mech_dir.exists() else 0
+    active_open_questions = len(list(oq_dir.glob("*.md"))) if oq_dir.exists() else 0
+    unprocessed = counts["pending"] + counts["extracted"]
+
+    backstop_reasons = []
+    if unprocessed > BACKSTOP_MAX_UNPROCESSED:
+        backstop_reasons.append(
+            f"unprocessed pending+extracted={unprocessed} > {BACKSTOP_MAX_UNPROCESSED}"
+        )
+    if active_mechanisms > BACKSTOP_MAX_MECHANISMS:
+        backstop_reasons.append(
+            f"active kb/mechanisms={active_mechanisms} > {BACKSTOP_MAX_MECHANISMS}"
+        )
+    if active_open_questions > BACKSTOP_MAX_OPEN_QUESTIONS:
+        backstop_reasons.append(
+            f"active kb/open_questions={active_open_questions} > {BACKSTOP_MAX_OPEN_QUESTIONS}"
+        )
+
     summary = {
         "updated_at": ledger["updated_at"],
         "total": len(ledger["sources"]),
         "counts": counts,
+        "kb_health": {
+            "unprocessed_pending_plus_extracted": unprocessed,
+            "active_mechanisms": active_mechanisms,
+            "active_open_questions_files": active_open_questions,
+        },
+        "backstop_triggered": bool(backstop_reasons),
+        "backstop_reasons": backstop_reasons,
         "in_progress": active,
     }
     if args.markdown:
@@ -231,8 +304,17 @@ def cmd_status(args):
             f"### Corpus Batch Status (`{summary['updated_at']}`)",
             f"- **Total Archived:** {summary['total']} | **Pending:** {counts['pending']} | "
             f"**In Progress:** {counts['in_progress']} | **Extracted:** {counts['extracted']} | "
-            f"**Analyzed:** {counts['analyzed']}",
+            f"**Analyzed:** {counts['analyzed']} | **Triaged Skip:** {counts['triaged_skip']}",
+            f"- **KB Health:** Unprocessed (`pending+extracted`): {unprocessed}/{BACKSTOP_MAX_UNPROCESSED} | "
+            f"Active Mechanisms: {active_mechanisms}/{BACKSTOP_MAX_MECHANISMS} | "
+            f"Open-Question Files: {active_open_questions}/{BACKSTOP_MAX_OPEN_QUESTIONS}",
         ]
+        if backstop_reasons:
+            lines.append(
+                "- **[BACKSTOP: DISCOVERY LOCKED — RUN TRIAGE/DREAM]** "
+                + "; ".join(backstop_reasons)
+                + " (Owner `inbox/` uploads still ingest immediately as TIER A.)"
+            )
         if active:
             lines.append(
                 "- **Active Leases:** "
@@ -295,10 +377,11 @@ def main():
     sp_next.add_argument("--lease-minutes", type=int, default=DEFAULT_LEASE_MINUTES)
     sp_next.set_defaults(func=cmd_next)
 
-    sp_done = sub.add_parser("complete", help="Mark sources extracted or analyzed after disk read-back")
+    sp_done = sub.add_parser("complete", help="Mark sources extracted, analyzed, or triaged_skip")
     sp_done.add_argument("source_ids", nargs="+", help="SRC-xxxx identifiers")
-    sp_done.add_argument("--stage", choices=("extracted", "analyzed"), default="extracted")
+    sp_done.add_argument("--stage", choices=TERMINAL_STATUSES, default="extracted")
     sp_done.add_argument("--owner", help="Optional handle recording completion")
+    sp_done.add_argument("--reason", help="Optional triage reason (used with --stage triaged_skip)")
     sp_done.set_defaults(func=cmd_complete)
 
     sp_stat = sub.add_parser("status", help="Show batch ledger summary")

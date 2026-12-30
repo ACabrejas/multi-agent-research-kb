@@ -71,7 +71,16 @@ def convert(data, url, name=""):
                                       include_tables=True, with_metadata=False)
         if not article or not article.strip():
             raise ValueError("No article text extracted from HTML")
+        # A successful HTTP response can contain only a browser interstitial.
+        # Reject the complete placeholder, not a document quoting that text.
+        if re.fullmatch(r"this website requires (?:js|javascript) enabled and cookies[.!]?",
+                        " ".join(article.split()), re.IGNORECASE):
+            raise ValueError("Browser access gate instead of document text. Stop and follow W3.")
         meta = trafilatura.extract_metadata(trafilatura.load_html(data), default_url=url)
+        page_title = " ".join((getattr(meta, "title", None) or "").split())
+        if (page_title == "Making sure you're not a bot!"
+                and urlsplit(url or "").path.lower().endswith(".pdf")):
+            raise ValueError("Browser access gate instead of PDF. Stop and follow W3.")
         return ("html", [article.strip()], getattr(meta, "title", None),
                 getattr(meta, "author", None) or getattr(meta, "sitename", None),
                 getattr(meta, "date", None))

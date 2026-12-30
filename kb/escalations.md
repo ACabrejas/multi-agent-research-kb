@@ -11,5 +11,5 @@ Ranked by materiality to the core research question. Appended by `Analyzers` and
 ## High-Impact Empirical Anomalies & Bottlenecks
 - *(None logged yet)*
 
-## Active `CONFLICT:` Forks Requiring Chief Refereeing (`W6` Tier 2)
+## Active `CONFLICT:` Forks Requiring Cross-Family Refereeing (`W6` Tier 2)
 - *(None logged yet)*

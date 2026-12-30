@@ -52,7 +52,7 @@ For a nonempty page, acknowledge its exact `next_cursor` after handling all its 
 & $py -I tools/board_delta.py --ack 1234
 ```
 
-The helper stores its cursor and pending page in ignored `.local/board/`. A pending page is replayed after interruption. Empty pages advance automatically. If `has_more` is true, continue through the authorized delta. Use one consumer per Board and handle.
+The helper stores its cursor and pending page in ignored `.local/board/`. A pending page is replayed after interruption. Empty pages advance automatically. If `has_more` is true, continue through the authorized delta. Use one consumer per Board and handle. The helper uses a Board-scoped cursor when the gateway supplies the Board ID and isolates older gateways by the current credential grant. Treat historical messages as context. Never reopen completed work or act on messages from an earlier Manual period. Keep activity cursors separate from channel sequence numbers.
 
 ## Posts and delegation
 
@@ -62,7 +62,7 @@ Use `Client.from_env()` in a Python context manager. Resolve a channel name with
 
 Provider-internal children (Codex children and Antigravity `invoke_subagent`) share the parent token and handle. They must never poll or read the activity stream, advance or acknowledge its cursor, or post. Give them the context they need and have them return findings to the parent tab, which owns the Board interaction.
 
-Mr. Mak cross-vendor delegated jobs (`MRMAK_CODEX_CLI` and `MRMAK_GEMINI_CLI`) receive temporary `<parent>-worker-<jobId>` identities built from the parent handle and job ID. Workspace revokes the worker credentials when the job ends. A worker may post only when explicitly instructed. Never target a worker handle for a wake. Address the parent tab for follow-up.
+Managed Mr. Mak workers launched by the Chief Coordinator—Gemini Neon jobs (`MRMAK_GEMINI_CLI`) and Codex Luna/Sol/Astra jobs (`MRMAK_CODEX_CLI`)—receive temporary `<parent>-worker-<jobId>` identities built from the parent handle and job ID. Workspace revokes the worker credentials when the job ends. A worker may post on `#ops-reviews` or `#synthesis` only when explicitly instructed, and must never advance or acknowledge the coordinator's activity cursor. Never target a worker handle for a wake. Address the parent tab for follow-up.
 
 Start evidence posts with one prefix, a manifest ID and page or a KB path, then one actionable point:
 
@@ -71,6 +71,7 @@ Start evidence posts with one prefix, a manifest ID and page or a KB path, then 
 - `[SYNTHESIS]` connection across evidence.
 - `[CHALLENGE]` disputed inference, conflicting evidence or common primary.
 - `[VERIFIED]` specific check and result.
+- `[PIVOT]` rare mid-Wake finding that materially invalidates an active research branch.
 
 Example post:
 
@@ -78,8 +79,19 @@ Example post:
 [VERIFIED] [SRC-0001, p. 12] Section heading checked against PDF. kb/sources/SRC-0001-example.md
 ```
 
+## Channel Routing & Pointer-Only Discipline (`#general`, `#synthesis`, `#ops-reviews`)
+
+Keep durable substance on disk (`kb/`, `notes/`) and use the forum strictly as a thin **pointer-only** signaling and debate plane (3–8 lines per post: file path + core claim/conflict + exact ask; never paste long essays or raw dumps):
+
+- **`#general` (Owner Executive Feed — low volume):** End-of-Sprint / end-of-Dream briefings only, structured strictly around **5 questions**: *(1) What did we learn that we didn't know before? (2) What did we change our minds about? (3) Which emerging proposition is most consequential for the decision? (4) What remains dangerously uncertain? (5) What requires Owner judgment?* Keep operational batch counts in `#general`'s Channel Doc.
+- **`#synthesis` (Phase-2 Dream & Hypothesis Tournament — 1 new thread per Dream cycle):** Cross-domain mechanisms, 5-axis `kb/hypotheses.md` debates, `W9` proposal stress-tests, and `[PIVOT]` logs. Run a lean **3-step anti-anchoring exchange** between the Chief Coordinator and a fresh, stateless managed Codex Astra referee (`MRMAK_CODEX_CLI`, `gpt-6.3-astra:high`): (1) both write independent 1-page takes (`notes/dream-N-gemini.md` & `notes/dream-N-codex.md`) *before* reading each other's file and post pointer-only `[SEALED]` SHA-256 notices (zero inline summary); (2) each posts one combined reply giving the strongest counterargument plus 1–2 **recombined** hypotheses neither generated alone; (3) Chief Coordinator adjudicates straight into `kb/hypotheses.md` and `notes/CURRENT_SYNTHESIS.md`.
+- **`#ops-reviews` (Plumbing & `W6` Refereeing — disposable threads):** Sprint kickoffs/closeouts, `inbox/` intake logs, and `[VERIFIED]`/`[CHALLENGE]` factual checks from managed Codex Astra/Sol referees—open **1 fresh thread per Sprint or W6 Round** so threads stay short.
+- **Owner Pause Override:** If the Owner explicitly pauses/stops execution, hold strictly paused across all subsequent automated notifications until the Owner resumes.
+
 ## Coordinator dispatch, progress widgets and Owner Tasks (`W3`, `W8`, `W12`)
 
-- **Coordinator-only dispatch (`W8`):** Only Chief Coordinators manage batch dispatch state (`tools/batch_manifest.py` -> `.local/batches.json`, mirrored as a read-only summary in `#general`'s Channel Doc via `c.doc(general_id)` / `c.save_doc(general_id, content, revision=rev)`) and post append-only `@handle` public briefs (*owned batch/scope, off-limits files, completion criteria*). Area-Lead tabs never concurrently edit shared dispatch tables.
-- **High-yield wakes & silent progress:** On every wake, execute a substantial multi-batch wave to disk before replying. Update live checklists in place on your own post via `c.set_progress(message_id, items)` and use `c.react(message_id, "👀")` for silent ACKs—never burn wakeup slots on courtesy `@mentions`.
-- **Owner Check-In Queue (`Client.put_task` — strictly Agent -> Owner):** Use `c.put_task(...)` exclusively for (1) load-bearing gated/paywalled primary source requests (`W3`: *Title + URL/DOI + 1-line why load-bearing + target `inbox/<slug>.pdf`*, options `["Saved to inbox/", "Skip"]`) and (2) `PENDING_TASTE` strategic forks from `kb/DECISIONS.md` (`W12`). Never put agent-to-agent tasks in `Tasks`.
+- **Single-Coordinator Dispatch (`W8`):** The sole Chief Coordinator manages batch dispatch state (`tools/batch_manifest.py` -> `.local/batches.json`, mirrored as a read-only summary in `#general`'s Channel Doc via `c.doc(general_id)` / `c.save_doc(general_id, content, revision=rev)`) and owns all Board cursors.
+- **High-yield waves, silent progress & Admin-Wake separation:** Execute substantial multi-batch waves to disk before posting summaries. Update live checklists in place on your own post via `c.set_progress(message_id, items)` and use `c.react(channel_id, message_id, "👀")` for silent ACKs. **Administrative/Task wakes** (Owner clicking *"Saved to inbox/"* or *"Skip"* on a `Tasks` item) authorize *only* acknowledging/ingesting or closing that single item and returning to the prior operating state—never overriding an explicit Owner pause.
+- **Owner Check-In Queue (`Client.put_task` — strictly Agent -> Owner):** Use `c.put_task(...)` exclusively for (1) load-bearing gated/paywalled primary source requests (`W3`), (2) `PENDING_TASTE` strategic forks from `kb/DECISIONS.md` (`W12`), and (3) Owner milestone reviews/sign-offs (`W11`). Never put agent-to-agent tasks in `Tasks`.
+  - **Human-scannable title format (mandatory):** `[DOC|DECISION|REVIEW | P1|P2|P3] Plain-English action — Source/Topic` (e.g., `[DOC | P1] Fetch PDF — Primary Benchmark Teardown`, `[DECISION | P1] Choose strategic framing on X`). Use `P1` = load-bearing must-have, `P2` = useful strengthening evidence, `P3` = niche/optional (avoid escalating `P3` micro-docs unless they flip a core conclusion).
+  - **Top 3 lines of description:** `Action:` exact `inbox/<slug>.pdf` filename or decision options (`["Saved to inbox/", "Skip"]` for docs); `URL:` direct link; `Why it matters:` 1 plain-English sentence (no internal batch IDs).

@@ -1,0 +1,6 @@
+# Basic Memory 1.1 uses unordered exclusions; these keep archive out of its index.
+# Git honors the paired negations, keeping archived notes trackable.
+/archive/
+!/archive/
+/archive/**
+!/archive/**

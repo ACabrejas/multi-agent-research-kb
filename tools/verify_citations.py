@@ -11,11 +11,21 @@ SKIP_FILES = {
     (ROOT / "kb/_schema.md").resolve(),
     (ROOT / "kb/SKILL.md").resolve(),
 }
+ARCHIVE_DIR = (ROOT / "kb/archive").resolve()
 
 LOCATOR_RE = re.compile(
     r"\[(?:OBSERVED:\s*)?(SRC-\d{4}),\s*p\.\s*(\d+)(?:\s*[-–]\s*(\d+))?(?:\s*\|[^\]]*)?\]"
 )
-QUOTE_RE = re.compile(r'“([^”]{12,})”|"([^"\n]{12,})"')
+# Some source notes group non-contiguous pages or several sources in one
+# bracket. Keep the ordinary locator grammar and check each span separately.
+GROUPED_RE = re.compile(
+    r"\[(?:OBSERVED:\s*)?(SRC-\d{4},\s*pp?\.\s*\d[^\[\]|]*)(?:\|[^\]]*)?\]"
+)
+SOURCE_PAGES_RE = re.compile(r"(SRC-\d{4}),\s*pp?\.\s*(.+)")
+SPAN_RE = re.compile(r"(?:pp?\.\s*)?(\d+)(?:\s*[-–]\s*(\d+))?")
+# Pair short strings too. Filtering by length before matching pairs can treat
+# the closing quote of a short literal as the start of a long quotation.
+QUOTE_RE = re.compile(r'“([^”\n]*)”|"([^"\n]*)"')
 PAGE_SPLIT_RE = re.compile(r"<!--\s*PAGE\s+(\d+)\s*-->")
 MD_STRIP_RE = re.compile(r"(?:~~|</?(?:u|sup|sub|em|strong|b|i)>|[*_`])")
 
@@ -63,6 +73,7 @@ def load_pages(row, cache):
 
 
 def iter_markdown_files(targets):
+    explicit = bool(targets)
     if not targets:
         targets = [ROOT / "kb", ROOT / "deliverables"]
     for t in targets:
@@ -79,8 +90,31 @@ def iter_markdown_files(targets):
         elif path.is_dir():
             for child in sorted(path.rglob("*.md")):
                 resolved = child.resolve()
-                if resolved not in SKIP_FILES:
-                    yield resolved
+                if resolved in SKIP_FILES:
+                    continue
+                if not explicit and (resolved == ARCHIVE_DIR or ARCHIVE_DIR in resolved.parents):
+                    continue
+                yield resolved
+
+
+def iter_locators(line, errors, location):
+    """Yield (source, first, last) for each cited range, never filling gaps."""
+    for bracket in GROUPED_RE.finditer(line):
+        simple = LOCATOR_RE.fullmatch(bracket[0])
+        if simple:
+            yield simple.groups()
+            continue
+        for item in bracket[1].split(";"):
+            source = SOURCE_PAGES_RE.fullmatch(item.strip())
+            if not source:
+                errors.append(f"{location}: Malformed source in {bracket[0]}")
+                continue
+            for pages in source[2].split(","):
+                span = SPAN_RE.fullmatch(pages.strip())
+                if not span:
+                    errors.append(f"{location}: Malformed page span in {bracket[0]}")
+                    continue
+                yield source[1], span[1], span[2]
 
 
 def verify_file(path: Path, manifest: dict, page_cache: dict):
@@ -97,14 +131,12 @@ def verify_file(path: Path, manifest: dict, page_cache: dict):
             continue
         if in_code_fence:
             continue
-        matches = list(LOCATOR_RE.finditer(line))
-        if not matches:
+        if "SRC-" not in line:
             continue
 
         valid_page_texts = []
-        for m in matches:
+        for sid, p_start_s, p_end_s in iter_locators(line, errors, f"{rel}:{lineno}"):
             checked_locators += 1
-            sid, p_start_s, p_end_s = m.group(1), m.group(2), m.group(3)
             p_start = int(p_start_s)
             p_end = int(p_end_s) if p_end_s else p_start
             if sid not in manifest:
