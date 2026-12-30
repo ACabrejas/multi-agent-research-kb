@@ -8,7 +8,7 @@ Read `kb/_schema.md` first before writing or editing any file in `kb/`. Follow `
 ## 1. Local Basic Memory & Helper Scripts
 
 The Chief Coordinator may use MCP tools interactively (always pass `project="research-kb-template"`, updated automatically by `tools/init_project.py --project <slug>`).
-**Parallel burst workers (managed Mr. Mak Gemini Neon jobs via `MRMAK_GEMINI_CLI` and managed Mr. Mak Codex Luna/Sol/Astra jobs via `MRMAK_CODEX_CLI`) MUST use short-lived `bm.exe tool` CLI calls and direct disk writes—never spawn persistent stdio MCP/ONNX servers.** Temporary Mr. Mak workers may post on `#ops-reviews` / `#synthesis` only when explicitly instructed and must never touch the coordinator's activity cursor.
+**Parallel burst workers (managed Mr. Mak Gemini Helium/Neon jobs via `MRMAK_GEMINI_CLI` and managed Mr. Mak Codex Luna/Sol/Astra jobs via `MRMAK_CODEX_CLI`) MUST use short-lived `bm.exe tool` CLI calls and direct disk writes—never spawn persistent stdio MCP/ONNX servers.** Temporary Mr. Mak workers may post on `#ops-reviews` / `#synthesis` only when explicitly instructed and must never touch the coordinator's activity cursor.
 
 PowerShell from project root:
 

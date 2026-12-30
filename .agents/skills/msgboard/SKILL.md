@@ -62,7 +62,7 @@ Use `Client.from_env()` in a Python context manager. Resolve a channel name with
 
 Provider-internal children (Codex children and Antigravity `invoke_subagent`) share the parent token and handle. They must never poll or read the activity stream, advance or acknowledge its cursor, or post. Give them the context they need and have them return findings to the parent tab, which owns the Board interaction.
 
-Managed Mr. Mak workers launched by the Chief Coordinator—Gemini Neon jobs (`MRMAK_GEMINI_CLI`) and Codex Luna/Sol/Astra jobs (`MRMAK_CODEX_CLI`)—receive temporary `<parent>-worker-<jobId>` identities built from the parent handle and job ID. Workspace revokes the worker credentials when the job ends. A worker may post on `#ops-reviews` or `#synthesis` only when explicitly instructed, and must never advance or acknowledge the coordinator's activity cursor. Never target a worker handle for a wake. Address the parent tab for follow-up.
+Managed Mr. Mak workers launched by the Chief Coordinator—Gemini Helium/Neon jobs (`MRMAK_GEMINI_CLI`) and Codex Luna/Sol/Astra jobs (`MRMAK_CODEX_CLI`)—receive temporary `<parent>-worker-<jobId>` identities built from the parent handle and job ID. Workspace revokes the worker credentials when the job ends. A worker may post on `#ops-reviews` or `#synthesis` only when explicitly instructed, and must never advance or acknowledge the coordinator's activity cursor. Never target a worker handle for a wake. Address the parent tab for follow-up.
 
 Start evidence posts with one prefix, a manifest ID and page or a KB path, then one actionable point:
 
