@@ -1,0 +1,6 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "research-kb",
+  "description": "Local Basic Memory search and notes for the research-kb-template project.",
+  "version": "1.0.0"
+}
